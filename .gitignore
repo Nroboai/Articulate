@@ -1,0 +1,43 @@
+# Local runtimes, downloaded dependencies and distribution output
+node_modules/
+dist/
+target/
+desktop/src-tauri/gen/
+offline/
+_electron_cache/
+models/
+speech/
+qa/
+.block3/
+.cargo-home/
+.rustup-home/
+**/.cache/
+coverage/
+test-results/
+playwright-report/
+*.log
+
+# Local practice data and diagnostics
+recordings/
+media/
+backups/
+*.sqlite*
+*.db*
+*.wav
+*.webm
+*.mp3
+*.mp4
+*.m4a
+*.ogg
+*.flac
+*.mov
+*.articulate*
+
+# Local configuration and secrets
+.env*
+.npmrc
+*.pem
+*.key
+*.pfx
+credentials*
+secrets*
