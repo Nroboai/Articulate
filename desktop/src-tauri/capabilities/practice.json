@@ -1,0 +1,10 @@
+{
+  "identifier": "practice",
+  "description": "Only the local practice window may use the library and speech commands.",
+  "windows": ["main"],
+  "local": true,
+  "permissions": [
+    "allow-list-takes", "allow-get-take-media", "allow-save-take", "allow-update-note",
+    "allow-delete-take", "allow-analyze-audio", "allow-cancel-analyze"
+  ]
+}

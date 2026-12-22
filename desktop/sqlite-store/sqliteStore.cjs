@@ -153,7 +153,7 @@ function openSqliteStore(rootDir) {
           insertSpan.run(takeId, 'pause', i, toMs(pause.start), toMs(pause.end), null, null);
         });
         (record.words ?? []).forEach((word, i) => {
-          insertSpan.run(takeId, 'word', i, toMs(word.start), toMs(word.end), word.text ?? null, word.confidence ?? null);
+          insertSpan.run(takeId, 'word', i, toMs(word.start), toMs(word.end), word.text?.trim() || word.word || null, word.probability ?? word.confidence ?? null);
         });
 
         db.prepare('INSERT INTO ingest (source_id, record_sha256, take_id) VALUES (?, ?, ?)').run(
@@ -205,7 +205,11 @@ function openSqliteStore(rootDir) {
     for (const s of spans) {
       if (s.kind === 'segment') segments.push({ start: s.start_ms / 1000, end: s.end_ms / 1000, text: s.content ?? '' });
       if (s.kind === 'pause') pauses.push({ start: s.start_ms / 1000, end: s.end_ms / 1000 });
-      if (s.kind === 'word') words.push({ start: s.start_ms / 1000, end: s.end_ms / 1000, text: s.content ?? '', confidence: s.confidence });
+      if (s.kind === 'word' && s.content?.trim()) {
+        const text = s.content.trim();
+        const word = text.replace(/^[,.;:!?()"'“”‘’]+|[,.;:!?()"'“”‘’]+$/g, '') || text;
+        words.push({ start: s.start_ms / 1000, end: s.end_ms / 1000, text, word, probability: s.confidence });
+      }
     }
     return {
       id: row.id,
@@ -242,14 +246,11 @@ function openSqliteStore(rootDir) {
   }
 
   function updateNote(id, expectedRevision, note) {
-    const res = db.prepare(
-      'UPDATE takes SET note = ?, revision = revision + 1 WHERE id = ? AND revision = ?'
-    ).run(note, id, expectedRevision);
-    if (res.changes !== 1) return { ok: false, reason: 'stale_or_missing' };
-    const updated = db.prepare('SELECT revision FROM takes WHERE id = ?').get(id);
-    return { ok: true, revision: updated.revision };
+    const updated = db.prepare(
+      'UPDATE takes SET note = ?, revision = revision + 1 WHERE id = ? AND revision = ? RETURNING revision'
+    ).get(note, id, expectedRevision);
+    return updated ? { ok: true, revision: updated.revision } : { ok: false, reason: 'stale_or_missing' };
   }
-
   function deleteTake(id) {
     const res = db.prepare('DELETE FROM takes WHERE id = ?').run(id);
     return res.changes === 1;

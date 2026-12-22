@@ -19,7 +19,7 @@ const gates = [
 ];
 const results = [];
 const date = new Date().toISOString();
-const output = path.resolve('..', 'NEXT.md');
+const output = path.resolve('..', 'docs', 'reports', 'NEXT.md');
 function write(next) {
     fs.writeFileSync(output, ['# Articulate development checkpoint', '', 'Started ' + date, '', ...results, '', '## Next prompt for GPT-6.3 Astra', '', next, '', 'Use WORKFLOW.md for ownership and timing. Reproduce the issue before editing. Assign a narrow regression test to a GPT-6.2 Sol worker, review the patch independently and rerun node desktop/cycle.cjs. Stop after the checks pass. On a quota limit, leave the checkpoint for the next available five-hour block.', ''].join('\n'));
 }

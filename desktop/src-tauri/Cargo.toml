@@ -1,0 +1,36 @@
+[package]
+name = "articulate"
+version = "0.3.0"
+edition = "2021"
+rust-version = "1.92"
+publish = false
+
+[lib]
+name = "articulate_lib"
+path = "src/lib.rs"
+
+[[bin]]
+name = "articulate"
+path = "src/main.rs"
+required-features = ["shell"]
+
+[features]
+default = ["shell", "custom-protocol"]
+shell = ["dep:tauri", "dep:tauri-build"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = { version = "=2.8.1", optional = true }
+
+[dependencies]
+rusqlite = { version = "=0.44.0", features = ["bundled"] }
+ryu-js = "=1.0.4"
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = { version = "=1.0.157", features = ["float_roundtrip"] }
+sha2 = "=0.11.3"
+tauri = { version = "=2.13.1", optional = true }
+tempfile = "=3.27.0"
+uuid = { version = "=1.29.3", features = ["v4"] }
+
+[profile.dev]
+debug = 0

@@ -132,20 +132,26 @@ function registerIpc(store, speechDir, modelsDir) {
       throw new Error('Invalid take save payload.');
     }
     assertTakeId(record.id);
+    if (typeof (record.note ?? '') !== 'string' || (record.note ?? '').length > 10_000) {
+      throw new Error('Invalid note.');
+    }
     if (mediaBytes.byteLength === 0 || mediaBytes.byteLength > MAX_MEDIA_BYTES) {
       throw new Error('Media size outside allowed bounds.');
     }
     const result = store.importTake({ ...record, mime }, Buffer.from(mediaBytes), 'desktop-0.2');
-    return { takeId: result.takeId, revision: 1 };
+    const saved = store.getTake(result.takeId);
+    if (!saved || saved.note !== (record.note ?? '')) throw new Error('Take conflicts with saved notes.');
+    return { takeId: result.takeId, revision: saved.revision };
   });
 
   ipcMain.handle('takes:updateNote', (event, payload) => {
     assertSender(event);
     assertTakeId(payload?.id);
-    if (!Number.isInteger(payload?.expectedRevision) || typeof payload?.note !== 'string') {
+    if (!Number.isSafeInteger(payload?.expectedRevision) || payload.expectedRevision < 1 ||
+        typeof payload?.note !== 'string' || payload.note.length > 10_000) {
       throw new Error('Invalid note update payload.');
     }
-    return store.updateNote(payload.id, payload.expectedRevision, payload.note.slice(0, 10_000));
+    return store.updateNote(payload.id, payload.expectedRevision, payload.note);
   });
 
   ipcMain.handle('takes:delete', (event, payload) => {

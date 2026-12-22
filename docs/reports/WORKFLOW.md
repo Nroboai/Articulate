@@ -55,6 +55,22 @@ Stop the foreground server with Ctrl+C after testing. Run the focused checks fro
 
 ## Checkpoint log
 
+### Block 3 handoff | 22 December 2026 | 18:30–20:17 IST
+
+The lead accepted the Windows native preview for local use. See [BLOCK3-REPORT.md](BLOCK3-REPORT.md) for the complete environment, before and after results and scope. The native executable, Electron and browser use separate libraries. No live profile or device was used. The source-only rollback is `53a7448`. The implementation is in the working tree, including the new Rust crate and test files.
+
+The 12 original gates, isolated Electron smoke and save/backup tests, and `desktop\Native-Check.cmd` passed. The latter includes rustfmt, Clippy, five Rust tests, an optimized offline build and WebView2 launched from a clean folder with spaces. The lead corrected the legacy fixture's stored ID lookup and verified the note from Node before deletion. A delayed-edit browser regression showed an inaccurate saved message. A second save and reload now confirm the newer text. Real hardware, fresh-machine installation and release signing remain open. The old transfer verifier still stops at NEXT.md.
+
+For a new block, preserve NEXT.md before running the browser cycle. Use `git -c safe.directory=D:/Projects/Articulate status -sb` for this exact checkout. The sandbox helper failed to start. Approved Windows commands ran as nikhi. Do not transfer generated targets, cached toolchains, profiles or private data. The lead owns the next release check. Start with `desktop\Native-Check.cmd` and follow [RUST-MIGRATION.md](RUST-MIGRATION.md).
+
+#### Original Block 3 assignments
+
+Rollback point `53a7448` preserves the original NEXT.md. The lead owns integration, the seven-file checkpoint patch, QA, shared configuration, native commands, speech and release. Reproduce a first desktop save losing its ID, then two edits, a competing writer and a delayed save. Accept only one stored recording, advancing revisions, a retained stale draft and playable timed words after reload. Run `node desktop/cycle.cjs` and isolated Electron smoke.
+
+- GPT-6.2 Sol owns only `desktop/electron-save.check.cjs`. Exercise the built renderer in a disposable Electron profile with the sample, saves, stale writer, reopen, playback and backup. Run `node desktop/electron-save.check.cjs` after the patched build.
+- GPT-6 Luna owns only `desktop/src-tauri/tests/legacy.rs` and `desktop/sqlite-store/legacy-fixture.cjs`. Use a temporary v1 library created by Node, verify Rust migration, revisions, span and unlink parity and Node reopening. Run the fixture self-test and `cargo test --test legacy` when available.
+- The five-hour ceiling is 23:30 IST. No personal recordings or live profile in any test.
+
 ### Speech and audio handoff · 21 December 2026 · 09:01–09:05 IST (UTC+05:30)
 
 GPT-6.3 Astra reviewed two GPT-6.2 Sol assignments. The server worker owned desktop/server.cjs and desktop/server.test.cjs. The audio worker owned desktop/src/audio.ts and desktop/audio.test.ts. The goal was a local recording-to-transcript path with timing in seconds.

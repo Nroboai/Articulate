@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { ArrowUpRight, ArrowRight, Headphones, Mic, Video, RefreshCw, Clock3, PenLine, LockKeyhole, Upload, Play, AudioLines, BookOpen, ChevronRight, X, Check, ChartNoAxesColumn, LoaderCircle } from 'lucide-react';
 import { decks } from './prompts';
 import { Landscape, Motif } from './Art';
-import { library, analyzeViaBridgeOrHttp, type Take } from './store';
+import { library, getDesktopBridge, saveTake, reconcileSave, SaveConflict, analyzeViaBridgeOrHttp, type Take } from './store';
 import { exportTakesToBundle, parseAndVerifyBundle } from './exportBundle';
 import { analyzeAudio } from './audio';
 import Review from './Review';
@@ -18,14 +18,16 @@ function App() {
     const [retry, setRetry] = useState(false), [edit, setEdit] = useState(false), [search, setSearch] = useState(''), [source, setSource] = useState<Screen>('Practice');
     const pending = useRef<AbortController | undefined>(undefined), file = useRef<HTMLInputElement>(null), importInput = useRef<HTMLInputElement>(null), dialog = useRef<HTMLDialogElement>(null), job = useRef(0);
     const deckData = decks[deck], prompt = custom || deckData.items[idx], busy = view === 'Record' || view === 'Analyze';
-    useEffect(() => { library('load').then(setTakes).catch(() => setNotice('Browser storage is unavailable. You can still practise.')); }, []);
+    useEffect(() => { library('load').then(setTakes).catch(() => setNotice('The local library is unavailable. You can still practise.')); }, []);
     useEffect(() => { if (privacy || edit)
         dialog.current?.showModal();
     else
         dialog.current?.close(); }, [privacy, edit]);
     useEffect(() => { window.scrollTo(0, 0); }, [view]);
+    const writing = useRef<{ id: string; latestNote: string } | null>(null);
+    const [saving, setSaving] = useState(false);
     const saved = takes.some(t => t.id === active?.id);
-    const changed = (take?: Take) => !!take && !takes.some(t => t.id === take.id && t.note === take.note) && (!take.sample || !!take.note);
+    const changed = (take?: Take) => !!take && !takes.some(t => t.id === take.id && t.note === take.note) && (!take.sample || !!take.note || takes.some(t => t.id === take.id));
     const dirty = changed(active) || changed(prior);
     useEffect(() => {
         if (!busy && !(view === 'Review' && dirty))
@@ -54,6 +56,7 @@ function App() {
     setRetry(!!t); setNotice(''); setWarning(''); setView('Record'); }
     async function processAudio(input?: Blob, sample = false, label?: string) {
         const id = ++job.current;
+        pending.current?.abort();
         const ctrl = new AbortController();
         pending.current = ctrl;
         setView('Analyze');
@@ -99,18 +102,31 @@ function App() {
             setRetry(false);
         }
     }
+    function editNote(note: string) {
+        if (!active) return;
+        if (writing.current?.id === active.id) writing.current.latestNote = note;
+        setNotice('');
+        setActive(current => current && { ...current, note });
+    }
     async function update(mode: 'save' | 'delete', note = '') {
-        if (!active)
-            return;
+        if (!active || writing.current) return;
         const next = { ...active, note };
+        writing.current = { id: active.id, latestNote: note };
+        setSaving(true);
+        setNotice('');
         try {
-            const list = await library(mode, next);
-            setTakes(list);
             if (mode === 'save') {
-                // Persist the submitted snapshot without overwriting a newer draft or switching takes.
-                setNotice('Saved in this browser.');
+                const persisted = await saveTake(next);
+                setTakes(current => [persisted, ...current.filter(t => t.id !== persisted.id && t.id !== next.id)]
+                    .sort((a, b) => b.created - a.created));
+                setActive(current => reconcileSave(current, next, persisted));
+                setPrior(current => reconcileSave(current, next, persisted));
+                setNotice(writing.current.latestNote !== next.note
+                    ? 'Earlier notes saved. Your newer edits are still unsaved.'
+                    : getDesktopBridge() ? 'Saved on this device.' : 'Saved in this browser.');
             }
             else {
+                setTakes(await library('delete', next));
                 // Guard against deleting a different take if the user switched drafts while deletion was pending.
                 setActive(current => {
                     if (current && current.id !== next.id) return current;
@@ -123,8 +139,14 @@ function App() {
                 setWarning('');
             }
         }
-        catch {
-            setNotice('Couldn’t update the library. Check available storage and try again.');
+        catch (error) {
+            setNotice(error instanceof SaveConflict
+                ? 'This take changed or was deleted. Your notes are still here. Copy them before reloading the app.'
+                : 'Couldn’t update the library. Check available storage and try again.');
+        }
+        finally {
+            writing.current = null;
+            setSaving(false);
         }
     }
     async function exportLibrary() {
@@ -197,9 +219,9 @@ function App() {
  {view === 'Record' && <Recorder prompt={retry && active ? active.prompt : prompt} seconds={retry ? 20 : seconds} camera={retry && active ? active.blob.type.startsWith('video/') : camera} onFinish={b => processAudio(b)} onCancel={() => { setView(retry ? 'Review' : 'Practice'); setRetry(false); }}/>}
  {view === 'Analyze' && <section className="blank" role="status"><LoaderCircle className="spin"/><h2>Listening back on your device…</h2><p>Checking your pace, pauses and transcript.</p><button onClick={() => { job.current++; pending.current?.abort(); setView(retry ? 'Review' : 'Practice'); setRetry(false); }}>Cancel</button></section>}
  {view === 'Review' && active && prior && (!prior.sample || changed(prior)) && <div className="banner">{changed(prior) ? 'Save the other take before leaving to keep it.' : 'Compare with your other take.'}<button onClick={() => { const current = active; setActive(prior); setPrior(current); setNotice(''); setWarning(''); }}>Switch takes</button></div>}
- {view === 'Review' && active && <Review onNote={note => setActive({ ...active, note })} take={active} previous={prior} saved={saved} onBack={() => go(source)} onRetry={() => start(active)} onSave={n => update('save', n)} onDelete={() => update('delete')}/>}
+ {view === 'Review' && active && <Review saving={saving} onNote={editNote} take={active} previous={prior} saved={saved} onBack={() => go(source)} onRetry={() => start(active)} onSave={n => update('save', n)} onDelete={() => update('delete')}/>}
  </main><dialog ref={dialog} onClose={() => { setPrivacy(false); setEdit(false); }}><button className="close" onClick={() => dialog.current?.close()} aria-label="Close"><X /></button>
- {privacy ? <><LockKeyhole /><h2>Private by design</h2><p>English speech is transcribed by Whisper on this computer. Audio is processed by a local server. No account or cloud upload is needed.</p><p>Recordings and notes are saved only when you choose Save, in this browser profile. Clearing site data removes them. Anyone using this profile can open saved takes.</p><p>Camera access is requested only when you start a video take.</p></> : edit ? <form onSubmit={e => { e.preventDefault(); const val = String(new FormData(e.currentTarget).get('topic')).trim(); if (!val)
+ {privacy ? <><LockKeyhole /><h2>Private by design</h2><p>English speech is transcribed by Whisper on this computer. No account or cloud upload is needed.</p><p>{getDesktopBridge() ? 'Saved recordings and notes stay in this app’s local library. Anyone using this Windows profile can open saved takes.' : 'Recordings and notes are saved only when you choose Save, in this browser profile. Clearing site data removes them. Anyone using this profile can open saved takes.'}</p><p>Camera access is requested only when you start a video take.</p></> : edit ? <form onSubmit={e => { e.preventDefault(); const val = String(new FormData(e.currentTarget).get('topic')).trim(); if (!val)
         return; setCustom(val); dialog.current?.close(); }}><h2>Write your own prompt</h2><textarea aria-label="Your prompt" name="topic" defaultValue={custom} autoFocus required maxLength={200} placeholder="What would you like to speak about?"/><button className="primary"><Check size={18}/>Use prompt</button></form> : null}</dialog></>;
 }
 createRoot(document.getElementById('root')!).render(<App />);

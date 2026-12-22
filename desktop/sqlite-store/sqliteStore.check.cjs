@@ -23,6 +23,10 @@ function fixture(overrides = {}) {
     segments: [{ start: 0.2, end: 1.4, text: 'Hello world' }],
     pauses: [{ start: 1.4, end: 2.1 }],
     mime: 'audio/wav',
+    words: [
+      { word: 'Hello', text: 'Hello,', probability: 0.91, start: 0.2, end: 0.6 },
+      { word: 'world', text: 'world', probability: 0, start: 0.65, end: 1.4 },
+    ],
     ...overrides,
   };
 }
@@ -65,6 +69,7 @@ test('file-backed SQLite migration handles idempotency, conflicts, rollback, rev
     // Full read & media path safety
     const full = store.getTake(first.takeId);
     assert.equal(full.pitchHz, null);
+    assert.deepEqual(full.words, fixture().words);
     assert.deepEqual(full.pauses, [{ start: 1.4, end: 2.1 }]);
     const media = store.readMediaPath(first.takeId);
     assert.ok(media.filePath.startsWith(store.mediaDir + path.sep));
@@ -74,6 +79,9 @@ test('file-backed SQLite migration handles idempotency, conflicts, rollback, rev
     assert.deepEqual(store.updateNote(first.takeId, 1, 'Updated note'), { ok: true, revision: 2 });
     assert.deepEqual(store.updateNote(first.takeId, 1, 'Stale overwrite'), { ok: false, reason: 'stale_or_missing' });
     assert.equal(store.getTake(first.takeId).note, 'Updated note');
+    assert.deepEqual(store.updateNote(first.takeId, 2, 'Second edit'), { ok: true, revision: 3 });
+    assert.deepEqual(store.updateNote(first.takeId, 2, 'Stale'), { ok: false, reason: 'stale_or_missing' });
+    assert.equal(store.getTake(first.takeId).note, 'Second edit');
 
     // Delete queues media unlink without deleting survivor
     assert.equal(store.deleteTake(first.takeId), true);

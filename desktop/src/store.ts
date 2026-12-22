@@ -1,4 +1,5 @@
 import type { TimedWord } from './speechMetrics';
+import { tauriBridge } from './tauri';
 
 export type Take = {
     id: string;
@@ -36,10 +37,9 @@ export type AnalyzeResponse = {
     vadSegments?: { start: number; end: number }[];
 };
 
-export type ElectronBridge = {
-    isElectron: true;
-    listTakes: () => Promise<Omit<Take, 'blob'>[]>;
-    getTakeMedia: (id: string) => Promise<{ bytes: ArrayBuffer; mime: string } | null>;
+export type DesktopBridge = {
+    listTakes: () => Promise<(Omit<Take, 'blob'> & { mime?: string })[]>;
+    getTakeMedia: (id: string, mime?: string) => Promise<{ bytes: ArrayBuffer; mime: string } | null>;
     saveTake: (record: Omit<Take, 'blob'>, mediaBytes: ArrayBuffer, mime: string) => Promise<{ takeId: string; revision: number }>;
     updateNote: (id: string, expectedRevision: number, note: string) => Promise<{ ok: boolean; revision?: number }>;
     deleteTake: (id: string) => Promise<boolean>;
@@ -49,12 +49,12 @@ export type ElectronBridge = {
 
 declare global {
     interface Window {
-        articulate?: ElectronBridge;
+        articulate?: DesktopBridge & { isElectron: true };
     }
 }
 
-export function getElectronBridge(): ElectronBridge | undefined {
-    return typeof window !== 'undefined' && window.articulate?.isElectron ? window.articulate : undefined;
+export function getDesktopBridge(): DesktopBridge | undefined {
+    return typeof window !== 'undefined' && window.articulate?.isElectron ? window.articulate : tauriBridge();
 }
 
 async function connect() {
@@ -86,48 +86,74 @@ async function indexedDbLibrary(action: 'load' | 'save' | 'delete', take?: Take)
     }
 }
 
-async function hydrateElectronTakes(bridge: ElectronBridge): Promise<Take[]> {
+async function hydrateDesktopTakes(bridge: DesktopBridge): Promise<Take[]> {
     const metas = await bridge.listTakes();
     const results: Take[] = [];
     for (const meta of metas) {
-        const media = await bridge.getTakeMedia(meta.id);
+        const media = await bridge.getTakeMedia(meta.id, meta.mime);
         if (!media) continue;
         results.push({ ...meta, blob: new Blob([media.bytes], { type: media.mime }) });
     }
     return results.sort((a, b) => b.created - a.created);
 }
 
+export class SaveConflict extends Error {}
+
+export async function saveTake(take: Take): Promise<Take> {
+    const bridge = getDesktopBridge();
+    if (!bridge) {
+        await indexedDbLibrary('save', take);
+        return take;
+    }
+    if (take.note.length > 10_000) throw new RangeError('note_limit');
+    if (take.revision !== undefined) {
+        const result = await bridge.updateNote(take.id, take.revision, take.note);
+        if (!result.ok) throw new SaveConflict();
+        if (result.revision !== take.revision + 1) throw new Error('invalid_revision');
+        return { ...take, revision: result.revision };
+    }
+    const { blob, ...meta } = take;
+    const { takeId, revision } = await bridge.saveTake(meta, await blob.arrayBuffer(), blob.type || 'audio/webm');
+    if (!takeId || !Number.isSafeInteger(revision) || revision < 1) throw new Error('invalid_receipt');
+    return { ...take, id: takeId, revision };
+}
+
+// An IPC response may arrive after a note edit or a switch to the other draft.
+export function reconcileSave(current: Take | undefined, submitted: Take, persisted: Take) {
+    if (!current || current.id !== submitted.id || current.revision !== submitted.revision) return current;
+    return { ...current, id: persisted.id, revision: persisted.revision };
+}
+
 /**
- * Unified storage entrypoint: uses Electron SQLite IPC when running inside the desktop shell,
+ * Unified storage entrypoint: uses SQLite IPC inside either desktop shell,
  * and falls back transparently to browser IndexedDB (`articulate-practice` v1).
  */
 export async function library(action: 'load' | 'save' | 'delete', take?: Take): Promise<Take[]> {
-    const bridge = getElectronBridge();
+    const bridge = getDesktopBridge();
     if (!bridge) {
         return indexedDbLibrary(action, take);
     }
     if (action === 'save' && take) {
-        if (take.revision !== undefined) {
-            await bridge.updateNote(take.id, take.revision, take.note);
-        } else {
-            const { blob, ...meta } = take;
-            const bytes = await blob.arrayBuffer();
-            await bridge.saveTake(meta, bytes, blob.type || 'audio/webm');
-        }
+        await saveTake(take);
     } else if (action === 'delete' && take) {
         await bridge.deleteTake(take.id);
     }
-    return hydrateElectronTakes(bridge);
+    return hydrateDesktopTakes(bridge);
 }
 
 export async function analyzeViaBridgeOrHttp(wav: Blob, signal: AbortSignal): Promise<AnalyzeResponse> {
-    const bridge = getElectronBridge();
+    const bridge = getDesktopBridge();
     if (bridge) {
+        signal.throwIfAborted();
+        const bytes = await wav.arrayBuffer();
+        signal.throwIfAborted();
         const requestId = crypto.randomUUID();
-        const onAbort = () => { void bridge.cancelAnalyze(requestId); };
+        const onAbort = () => { void bridge.cancelAnalyze(requestId).catch(() => {}); };
         signal.addEventListener('abort', onAbort, { once: true });
         try {
-            return await bridge.analyzeAudio(requestId, await wav.arrayBuffer());
+            const result = await bridge.analyzeAudio(requestId, bytes);
+            signal.throwIfAborted();
+            return result;
         } finally {
             signal.removeEventListener('abort', onAbort);
         }

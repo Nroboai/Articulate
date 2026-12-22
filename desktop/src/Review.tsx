@@ -20,6 +20,7 @@ type Props = {
   onSave: (note: string) => void;
   onDelete: () => void;
   saved: boolean;
+  saving: boolean;
 };
 
 const formatTime = (seconds: number) => {
@@ -30,11 +31,11 @@ const formatTime = (seconds: number) => {
 const pace = (take: Take) => computeRates(take.text, take.duration, take.voicedSeconds).overallWpm;
 const articulationPace = (take: Take) => computeRates(take.text, take.duration, take.voicedSeconds).articulationWpm;
 
-export default function Review({ take, previous, onNote, onRetry, onBack, onSave, onDelete, saved }: Props) {
-  return <TakeReview key={take.id} take={take} previous={previous} onNote={onNote} onRetry={onRetry} onBack={onBack} onSave={onSave} onDelete={onDelete} saved={saved} />;
+export default function Review({ take, previous, onNote, onRetry, onBack, onSave, onDelete, saved, saving }: Props) {
+  return <TakeReview key={take.id} take={take} previous={previous} onNote={onNote} onRetry={onRetry} onBack={onBack} onSave={onSave} onDelete={onDelete} saved={saved} saving={saving} />;
 }
 
-function TakeReview({ take, previous, onNote, onRetry, onBack, onSave, onDelete, saved }: Props) {
+function TakeReview({ take, previous, onNote, onRetry, onBack, onSave, onDelete, saved, saving }: Props) {
   const [url, setUrl] = useState('');
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -252,11 +253,11 @@ function TakeReview({ take, previous, onNote, onRetry, onBack, onSave, onDelete,
       </div>
       <article className="review-card review-notes">
         <label htmlFor="review-note">Practice notes</label>
-        <textarea id="review-note" value={note} onChange={event => onNote(event.currentTarget.value)} placeholder="What would you keep or change next time?" rows={3} />
+        <textarea id="review-note" maxLength={10000} value={note} onChange={event => onNote(event.currentTarget.value)} placeholder="What would you keep or change next time?" rows={3} />
         <div className="review-note-actions">
           {saved && !confirmDelete && <button className="review-delete" onClick={() => setConfirmDelete(true)}><Trash2 size={16} /> Delete take</button>}
-          {saved && confirmDelete && <div className="review-confirm"><span>Delete this saved take?</span><button className="review-delete" onClick={onDelete}>Delete</button><button className="review-back" onClick={() => setConfirmDelete(false)}>Cancel</button></div>}
-          <button className="review-button review-button--save" onClick={() => onSave(note)}><Bookmark size={16} /> {saved ? 'Save notes' : 'Save take'}</button>
+          {saved && confirmDelete && <div className="review-confirm"><span>Delete this saved take?</span><button className="review-delete" disabled={saving} onClick={onDelete}>Delete</button><button className="review-back" onClick={() => setConfirmDelete(false)}>Cancel</button></div>}
+          <button className="review-button review-button--save" disabled={saving} onClick={() => onSave(note)}><Bookmark size={16} /> {saved ? 'Save notes' : 'Save take'}</button>
         </div>
       </article>
     </section>

@@ -108,6 +108,25 @@ async function run() {
       await page.evaluate(() => window.finishTestWrite());
       await expect(page.getByText('Saved in this browser.', { exact: true })).toBeVisible();
       assert.equal(await note.inputValue(), 'First note', 'Delayed IndexedDB completion replaced the active draft');
+      // Delay the acknowledgement for the active draft, then type while the write is pending.
+      await page.evaluate(() => { delete window.finishTestWrite; });
+      await click('Save take');
+      await page.waitForFunction(() => typeof window.finishTestWrite === 'function');
+      await note.fill('Newer unsaved edit');
+      await page.evaluate(() => window.finishTestWrite());
+      await expect(button('Save notes')).toBeEnabled();
+      await expect(note).toHaveValue('Newer unsaved edit');
+      await expect(page.getByText('Earlier notes saved. Your newer edits are still unsaved.', { exact: true })).toBeVisible();
+      await page.evaluate(() => { delete window.finishTestWrite; });
+      await click('Save notes');
+      await page.waitForFunction(() => typeof window.finishTestWrite === 'function');
+      await page.evaluate(() => window.finishTestWrite());
+      await expect(page.getByText('Saved in this browser.', { exact: true })).toBeVisible();
+      await page.reload();
+      await click('Library');
+      await expect(page.locator('.rows button')).toHaveCount(2);
+      await page.locator('.rows button').last().click();
+      await expect(note).toHaveValue('Newer unsaved edit');
       console.log('PASS delayed IndexedDB save preserved active draft');
       return;
     }
